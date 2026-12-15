@@ -117,7 +117,7 @@ textarea{min-height:120px}
 <script>
 {
 const CATS=[["Food","#e4572e"],["Groceries","#00a86b"],["Transport","#3f7cac"],["Bills","#7b5ea7"],["Rent","#2d3047"],["Shopping","#d81e5b"],["Health","#1b998b"],["Family","#f29e4c"],["Fun","#c86bfa"],["Education","#4062bb"],["Debt","#8c2f39"],["Other","#6c757d"]];
-const COL=Object.fromEntries(CATS);
+const COL=Object.fromEntries(CATS);COL["Gam'eya"]="#d4a017";
 const S=new Map();let ready=false,local=false,view="home";
 const now=new Date();const pad=n=>String(n).padStart(2,"0");
 const todayStr=`${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}`;
@@ -147,13 +147,15 @@ function calc(m){
   const txInc=tx.filter(t=>t.type==="income").reduce((a,t)=>a+t.amount,0);
   const inst=recs.filter(r=>r.type==="inst").reduce((a,r)=>a+r.amount,0);
   const bills=recs.filter(r=>r.type==="bill").reduce((a,r)=>a+r.amount,0);
+  const circ=recs.filter(r=>r.type==="circle").reduce((a,r)=>a+r.amount,0);
+  const payout=all("rec").filter(r=>r.type==="circle"&&r.turn&&mi(r.start)+r.turn-1===mi(m)).reduce((a,r)=>a+r.amount*r.months,0);
   const spent=tx.filter(t=>t.type==="expense").reduce((a,t)=>a+t.amount,0);
   const saved=tx.filter(t=>t.type==="save").reduce((a,t)=>a+t.amount,0);
   const income=recInc+txInc;const target=income*(settings().savePct||0)/100;
-  const left=income-inst-bills-spent-Math.max(target,saved);
+  const left=income-inst-bills-circ-spent-Math.max(target,saved);
   const byCat={};tx.filter(t=>t.type==="expense").forEach(t=>byCat[t.cat]=(byCat[t.cat]||0)+t.amount);
   recs.filter(r=>r.type==="bill").forEach(r=>byCat[r.cat||"Bills"]=(byCat[r.cat||"Bills"]||0)+r.amount);
-  return{recs,tx,income,inst,bills,spent,saved,target,left,byCat};
+  return{recs,tx,income,inst,bills,circ,payout,spent,saved,target,left,byCat};
 }
 
 /* ---------- render ---------- */
@@ -164,10 +166,10 @@ function render(){
   if(!ready){big.textContent="…";sub.textContent="Loading your money…";return}
   if(isCur){const dl=dim(M)-now.getDate()+1;const pd=Math.max(0,c.left)/dl;
     big.textContent=money(pd);
-    sub.textContent=c.left>=0?`safe to spend per day for the next ${dl} day${dl>1?"s":""} (${money(c.left)} left this month, after bills, installments and savings)`:`You are ${money(-c.left)} over this month's plan. Spend only on essentials until payday.`;
+    sub.textContent=c.left>=0?`safe to spend per day for the next ${dl} day${dl>1?"s":""} (${money(c.left)} left this month, after bills, installments, gam\'eya and savings)`:`You are ${money(-c.left)} over this month's plan. Spend only on essentials until payday.`;
   }else{big.textContent=money(c.left);sub.textContent=`${c.left>=0?"left over":"short"} in ${mlabel(M)} after bills, installments, spending and savings`}
-  const parts=[["Installments",c.inst,"#ffd6e0"],["Bills",c.bills,"#9fe2bf"],["Spent",c.spent,"#ffffff"],["Savings",Math.max(c.target,c.saved),"#04140d"],["Free",Math.max(0,c.left),"rgba(255,255,255,.25)"]];
-  const tot=Math.max(c.income,parts.slice(0,4).reduce((a,p)=>a+p[1],0))||1;
+  const parts=[["Installments",c.inst,"#ffd6e0"],["Gam'eya",c.circ,"#f2c14e"],["Bills",c.bills,"#9fe2bf"],["Spent",c.spent,"#ffffff"],["Savings",Math.max(c.target,c.saved),"#04140d"],["Free",Math.max(0,c.left),"rgba(255,255,255,.25)"]];
+  const tot=Math.max(c.income,parts.slice(0,5).reduce((a,p)=>a+p[1],0))||1;
   document.getElementById("flow").innerHTML=parts.map(p=>`<i style="width:${p[1]/tot*100}%;background:${p[2]}"></i>`).join("");
   document.getElementById("leg").innerHTML=`<span style="--c:transparent">Income ${esc(money(c.income))}</span>`+parts.filter(p=>p[1]>0).map(p=>`<span style="--c:${p[2]}">${p[0]} ${esc(money(p[1]))}</span>`).join("");
   ({home:renderHome,plan:renderPlan,tips:renderTips})[view](c);
@@ -187,7 +189,10 @@ function renderHome(c){
    <div class="kpi"><small>Installments</small><b>${esc(money(c.inst))}</b></div>
    <div class="kpi"><small>Saved / goal</small><b>${esc(money(c.saved))} / ${esc(money(c.target))}</b></div>
    <div class="kpi"><small>Fixed bills</small><b>${esc(money(c.bills))}</b></div>
+   ${c.circ?`<div class="kpi"><small>Gam'eya payment</small><b>${esc(money(c.circ))}</b></div>`:""}
+   ${c.payout?`<div class="kpi" style="background:#f2c14e;color:#111"><small style="color:#111">Gam'eya payout this month</small><b>${esc(money(c.payout))}</b></div>`:""}
   </div>
+  ${c.payout?`<div class="pink">You receive <b>${esc(money(c.payout))}</b> from your gam'eya this month. It is <b>not</b> added to your daily spending number, so decide where it goes: savings, an emergency fund, or paying off an installment early.</div>`:""}
   ${buds.length?`<h2>Budgets</h2>${buds.map(b=>{const s=calc(M).byCat[b.cat]||0;const p=b.amount?s/b.amount*100:0;return `<div class="brow"><div class="mrow"><span>${esc(b.cat)}</span><span>${esc(money(s))} of ${esc(money(b.amount))}</span></div><div class="bar"><i class="${p>100?"over":""}" style="width:${Math.min(100,p)}%"></i></div>${p>100?`<small style="color:var(--red)">Over by ${esc(money(s-b.amount))}</small>`:""}</div>`}).join("")}`:""}
   <h2>Transactions</h2>
   ${tx.length?`<ul class="list">${tx.map(t=>`<li>${catIc(t.type==="expense"?t.cat:t.type==="save"?"Savings":"Income")}<button class="t" data-edit="${esc(t.id)}" style="background:none;border:0;text-align:start;padding:0">${esc(t.note||t.cat)}<small>${esc(t.date)} · ${t.type==="expense"?esc(t.cat):t.type==="save"?"Moved to savings":"Extra income"}</small></button><span class="amt ${t.type!=="expense"?"inc":""}">${t.type==="expense"?"−":"+"}${esc(money(t.amount))}</span><button class="x" data-del="${esc(t.id)}" aria-label="Delete">×</button></li>`).join("")}</ul>`:`<p class="empty">Nothing logged in ${esc(mlabel(M))} yet.</p>`}`;
@@ -197,13 +202,15 @@ function renderPlan(c){
   const recs=all("rec");
   const grp=(type,title,btn)=>{const rs=recs.filter(r=>r.type===type);return `<h2>${title}</h2>${rs.length?`<ul class="list">${rs.map(r=>{
     let info=`${r.months?`${r.months} months from ${mlabel(r.start)}`:`Every month from ${mlabel(r.start)}`}`;
+    if(type==="circle"){const done=Math.min(r.months,Math.max(0,mi(curM)-mi(r.start)+1));const tm=mfrom(mi(r.start)+r.turn-1);const got=mi(curM)>=mi(tm);info=`${done} of ${r.months} paid · your turn: ${mlabel(tm)} (${money(r.amount*r.months)})${got?" · received":""} · ends ${mlabel(mfrom(mi(r.start)+r.months-1))}`}
     if(type==="inst"&&r.months){const done=Math.min(r.months,Math.max(0,mi(curM)-mi(r.start)+1));const rem=r.months-done;info=`${done} of ${r.months} paid · ${rem} left (${money(rem*r.amount)}) · ends ${mlabel(mfrom(mi(r.start)+r.months-1))}`}
     const on=active(r,M);
-    return `<li>${catIc(type==="income"?"Income":type==="inst"?"Debt":(r.cat||"Bills"))}<button class="t" data-rec="${esc(r.id)}" style="background:none;border:0;text-align:start;padding:0">${esc(r.name)}<small>${esc(info)}${on?"":" · not active this month"}</small>${type==="inst"&&r.months?`<span class="bar" style="display:block"><i style="width:${Math.min(100,Math.max(0,mi(curM)-mi(r.start)+1)/r.months*100)}%"></i></span>`:""}</button><span class="amt ${type==="income"?"inc":""}">${esc(money(r.amount))}</span><button class="x" data-del="${esc(r.id)}" aria-label="Delete">×</button></li>`}).join("")}</ul>`:`<p class="empty">None yet.</p>`}<div class="btns"><button class="btn ghost" data-new="${type}">${btn}</button></div>`};
+    return `<li>${catIc(type==="income"?"Income":type==="inst"?"Debt":type==="circle"?"Gam'eya":(r.cat||"Bills"))}<button class="t" data-rec="${esc(r.id)}" style="background:none;border:0;text-align:start;padding:0">${esc(r.name)}<small>${esc(info)}${on?"":" · not active this month"}</small>${(type==="inst"||type==="circle")&&r.months?`<span class="bar" style="display:block"><i style="width:${Math.min(100,Math.max(0,mi(curM)-mi(r.start)+1)/r.months*100)}%"></i></span>`:""}</button><span class="amt ${type==="income"?"inc":""}">${esc(money(r.amount))}</span><button class="x" data-del="${esc(r.id)}" aria-label="Delete">×</button></li>`}).join("")}</ul>`:`<p class="empty">None yet.</p>`}<div class="btns"><button class="btn ghost" data-new="${type}">${btn}</button></div>`};
   const buds=all("budget");
   el.innerHTML=`
   ${grp("income","Salary & income","Add salary / income")}
   ${grp("inst","Installments","Add installment")}
+  ${grp("circle","Gam'eya (savings circle)","Add gam'eya")}
   ${grp("bill","Fixed monthly bills","Add bill (rent, internet, …)")}
   <h2>Category budgets</h2>
   ${buds.length?buds.map(b=>`<div class="brow"><div class="mrow"><span>${esc(b.cat)}</span><span><b>${esc(money(b.amount))}</b> <button class="x" data-del="${esc(b.id)}" aria-label="Delete budget">×</button></span></div></div>`).join(""):`<p class="empty">Set a monthly limit for categories like Food or Shopping.</p>`}
@@ -221,6 +228,10 @@ function tips(c){
   if(inc&&c.inst/inc>0.3)T.push(["Installments are heavy",`${Math.round(c.inst/inc*100)}% of your income goes to installments. Above 30% leaves little room for surprises. Avoid any new installment until one ends.`,"#c4123a"]);
   const ending=all("rec").filter(r=>r.type==="inst"&&r.months).map(r=>({r,end:mi(r.start)+r.months-1})).filter(x=>x.end>=mi(curM)).sort((a,b)=>a.end-b.end)[0];
   if(ending)T.push(["Plan the money that frees up",`"${ending.r.name}" ends in ${mlabel(mfrom(ending.end))}. From the next month, move its ${money(ending.r.amount)} straight to savings so it doesn't disappear into spending.`]);
+  all("rec").filter(r=>r.type==="circle"&&r.turn).forEach(r=>{const tm=mi(r.start)+r.turn-1,end=mi(r.start)+r.months-1,cm=mi(curM),pot=r.amount*r.months;
+    if(tm>=cm&&tm-cm<=3)T.push([tm===cm?`Your gam'eya pays out this month`:`Gam'eya payout in ${mlabel(mfrom(tm))}`,`You'll receive ${money(pot)} from "${r.name}". Decide now where it goes: an emergency fund, savings, or closing an installment early. Don't let it become everyday spending.`,"#d4a017"]);
+    else if(tm<cm&&end>=cm){const rem=end-cm+1;T.push(["Keep paying your gam'eya",`You already received your turn from "${r.name}". The ${rem} remaining payment${rem>1?"s":""} (${money(rem*r.amount)}) are now like a debt, so keep them on time.`])}
+    else if(tm>cm+3)T.push(["Your gam'eya is forced saving",`"${r.name}" will give you ${money(pot)} in ${mlabel(mfrom(tm))}. A late turn is like saving, and an early turn is like a loan with no interest.`])});
   if(!(settings().savePct>0))T.push(["Pay yourself first","Set a savings % in Plan (start with 10%). On salary day, move that amount out first, then live on the rest.","#f29e4c"]);
   else if(inc&&c.saved<c.target)T.push(["Move your savings now",`Your goal is ${money(c.target)} this month and ${money(c.saved)} is saved. Transfer the remaining ${money(c.target-c.saved)} today and log it with + → Saving, so the end of the month can't eat it.`]);
   if(c.left<0)T.push(["You're over plan",`You are ${money(-c.left)} short. The biggest flexible categories are ${cats.filter(x=>!["Rent","Bills","Debt"].includes(x[0])).slice(0,2).map(x=>`${x[0]} (${money(x[1])})`).join(" and ")||"none yet"}. Cut there first.`,"#c4123a"]);
@@ -229,7 +240,7 @@ function tips(c){
   const small=c.tx.filter(t=>t.type==="expense"&&["Food","Fun","Shopping"].includes(t.cat)&&inc&&t.amount<inc*0.01);
   if(small.length>=8)T.push(["Small spends add up",`${small.length} small purchases (food, fun, shopping) total ${money(small.reduce((a,t)=>a+t.amount,0))} this month. Pick one to cut, like daily delivery or coffee.`]);
   if(cats[0]&&c.spent>0&&!["Rent","Bills","Debt"].includes(cats[0][0])&&cats[0][1]/(c.spent+c.bills)>0.35)T.push([`${cats[0][0]} is your biggest cost`,`${Math.round(cats[0][1]/(c.spent+c.bills)*100)}% of spending goes to ${cats[0][0]}. A budget for it in Plan will keep it visible.`]);
-  if(inc){const need=(c.inst+c.bills+c.spent)*3;T.push(["Build an emergency fund",`Aim for about ${money(need)} (3 months of your costs) before any new installment. It stops one surprise from becoming new debt.`])}
+  if(inc){const need=(c.inst+c.bills+c.circ+c.spent)*3;T.push(["Build an emergency fund",`Aim for about ${money(need)} (3 months of your costs) before any new installment. It stops one surprise from becoming new debt.`])}
   T.push(["The end-of-month rule","Keep the big number on Home as your daily limit. If you go over one day, spend less the next. Log expenses the same day, or paste your bank SMS each evening."]);
   return T;
 }
@@ -240,7 +251,7 @@ function renderTips(c){
   <h2>Where the money went</h2>${cats.length?cats.map(([k,v])=>`<div class="brow"><div class="mrow"><span>${esc(k)}</span><span>${esc(money(v))}</span></div><div class="bar"><i style="width:${v/mx*100}%;background:${COL[k]||"#6c757d"}"></i></div></div>`).join(""):`<p class="empty">No spending logged this month.</p>`}
   <h2>Last 6 months</h2>${trend()}`;
 }
-function trend(){const ms=[...Array(6)].map((_,i)=>mfrom(mi(M)-5+i));const d=ms.map(m=>{const c=calc(m);return[m,c.spent+c.bills+c.inst,c.income]});const mx=Math.max(1,...d.map(x=>Math.max(x[1],x[2])));
+function trend(){const ms=[...Array(6)].map((_,i)=>mfrom(mi(M)-5+i));const d=ms.map(m=>{const c=calc(m);return[m,c.spent+c.bills+c.inst+c.circ,c.income+c.payout]});const mx=Math.max(1,...d.map(x=>Math.max(x[1],x[2])));
   return d.map(([m,o,i])=>`<div class="brow"><div class="mrow"><span>${esc(mlabel(m).split(" ")[0].slice(0,3))}</span><small>out ${esc(money(o))} · in ${esc(money(i))}</small></div><div class="bar"><i class="${o>i&&i?"over":""}" style="width:${o/mx*100}%"></i></div></div>`).join("")}
 
 /* ---------- sheets ---------- */
@@ -265,16 +276,21 @@ function txForm(t){
 }
 function recForm(type,r){
   r=r||{type,name:"",start:curM,months:type==="inst"?12:0,cat:"Bills"};
-  const T={income:"Salary / income",inst:"Installment",bill:"Monthly bill"}[r.type];
+  if(type==="circle"&&!r.id){r.months=10;r.turn=1}
+  const T={income:"Salary / income",inst:"Installment",bill:"Monthly bill",circle:"Gam'eya"}[r.type];
   open(`<form id="f-rec"><h3>${r.id?"Edit":"Add"} ${T.toLowerCase()}</h3>
-  <label for="rn">Name</label><input id="rn" required placeholder="${r.type==="income"?"Salary":r.type==="inst"?"Phone installment":"Internet"}" value="${esc(r.name)}">
-  <label for="ra">Monthly amount</label><input id="ra" type="number" inputmode="decimal" step="0.01" min="0" required value="${esc(r.amount??"")}">
+  <label for="rn">Name</label><input id="rn" required placeholder="${r.type==="income"?"Salary":r.type==="inst"?"Phone installment":r.type==="circle"?"Work gam'eya":"Internet"}" value="${esc(r.name)}">
+  <label for="ra">${r.type==="circle"?"Your monthly payment":"Monthly amount"}</label><input id="ra" type="number" inputmode="decimal" step="0.01" min="0" required value="${esc(r.amount??"")}">
   ${r.type==="bill"?`<label for="rc">Category</label><select id="rc">${catOpts(r.cat)}</select>`:""}
-  <div class="two"><div><label for="rs">${r.type==="inst"?"First payment month":"Starts"}</label><input id="rs" type="month" required value="${esc(r.start)}"></div>
-  <div><label for="rm">${r.type==="inst"?"Number of months":"Months (0 = no end)"}</label><input id="rm" type="number" inputmode="numeric" min="0" value="${esc(r.months)}"></div></div>
+  <div class="two"><div><label for="rs">${r.type==="inst"||r.type==="circle"?"First payment month":"Starts"}</label><input id="rs" type="month" required value="${esc(r.start)}"></div>
+  <div><label for="rm">${r.type==="inst"?"Number of months":r.type==="circle"?"Number of months (members)":"Months (0 = no end)"}</label><input id="rm" type="number" inputmode="numeric" min="${r.type==="circle"?2:0}" value="${esc(r.months)}"></div></div>
+  ${r.type==="circle"?`<label for="rt">Your turn (which month you receive the money)</label><input id="rt" type="number" inputmode="numeric" min="1" required value="${esc(r.turn||1)}"><p id="rtinfo" style="margin:6px 0 0;color:var(--mut);font-size:14px"></p>`:""}
   <div class="btns" style="margin-top:16px"><button class="btn" type="submit">Save</button><button class="btn ghost" type="button" data-close>Cancel</button></div></form>`);
+  const rt=sb.querySelector("#rt");
+  if(rt){const upd=()=>{const a=parseFloat(sb.querySelector("#ra").value)||0,n=parseInt(sb.querySelector("#rm").value)||0,t=parseInt(rt.value)||1,st=sb.querySelector("#rs").value||curM;sb.querySelector("#rtinfo").textContent=n?`You receive ${money(a*n)} in ${mlabel(mfrom(mi(st)+Math.min(t,n)-1))}.`:""};sb.querySelector("#f-rec").addEventListener("input",upd);upd()}
   sb.querySelector("#f-rec").onsubmit=e=>{e.preventDefault();const a=parseFloat(sb.querySelector("#ra").value);if(!(a>0))return;
-    put({...r,kind:"rec",id:r.id||uid("r_"),name:sb.querySelector("#rn").value.trim()||T,amount:a,cat:r.type==="bill"?sb.querySelector("#rc").value:r.type==="inst"?"Debt":"Income",start:sb.querySelector("#rs").value||curM,months:Math.max(0,parseInt(sb.querySelector("#rm").value)||0)});close();flash("Saved")};
+    const nM=Math.max(0,parseInt(sb.querySelector("#rm").value)||0);if(rt&&nM<2)return flash("A gam'eya needs at least 2 months.");
+    put({...r,kind:"rec",id:r.id||uid("r_"),name:sb.querySelector("#rn").value.trim()||T,amount:a,cat:r.type==="bill"?sb.querySelector("#rc").value:r.type==="inst"?"Debt":r.type==="circle"?"Gam'eya":"Income",start:sb.querySelector("#rs").value||curM,months:nM,...(rt?{turn:Math.min(nM,Math.max(1,parseInt(rt.value)||1))}:{})});close();flash("Saved")};
 }
 function budForm(){
   open(`<form id="f-b"><h3>Category budget</h3><label for="bc">Category</label><select id="bc">${catOpts("Food")}</select>
